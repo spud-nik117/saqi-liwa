@@ -1,86 +1,156 @@
-# Saqi · ساقي
+# Saqi 💧 ساقي
 
-**A hardware-free irrigation advisor for Liwa's date farms.** Saqi uses the weather forecast and date palm water research to tell the farm worker exactly how long to run each valve, and follows up if the valve is opened late or left open.
+**The right water for every date palm, every day — on the WhatsApp your farm workers already use. No sensors.**
 
-Built for the **Tatweer Hackathon Edition 2, Track 1: Environment**.
+Tatweer Hackathon · Edition 2 · **Track 1: Environment** · Al Dhafra (Liwa)
 
-> Status: in development (December 2026). Numbers below are goals, not results. Real results will be added from our pilot.
+Saqi ("the one who gives water") tells each farm worker **when to open and close each valve**, worked out every morning from:
 
-## The problem
+1. **live weather** for the farm: reference evapotranspiration (ETo) from Open-Meteo,
+2. **published date-palm research from the UAE**: Al-Muaini et al. 2019, *Agricultural Water Management*, and
+3. **the farm's own numbers**: palms, palm size, drippers, salinity, and a 10-minute **bottle test** that measures the drippers.
 
-Liwa's farms depend on groundwater that is drawn down faster than it refills and is getting saltier. Many farms still water the same amount every day of the year. UAE research reports common practice of roughly 300 litres per palm per day, while a palm's estimated water use is about 150 L/day at the summer peak and about 50 L/day in mid-winter. Smart irrigation systems exist, but they need sensors, motorised valves and English dashboards, which many family farms and their workers don't have.
+The worker gets a WhatsApp message in **Urdu, Hindi, Bengali, Arabic or English**, as **text, a voice note, or both**, and taps **▶️ START** and **⏹️ STOP**. Those two taps measure the water actually used. No meter, no sensor, no app to install. The owner gets an evening report in their own language, an alert if a valve is left open, and a dashboard showing the water saved.
 
-> Team: check the exact figures and sources in `EXISTING_SOLUTIONS.md` before final submission.
+| | |
+|---|---|
+| ![Worker page in Urdu](docs/screenshots/worker-phone-ur-running.png) | ![Owner dashboard](docs/screenshots/dashboard-today.png) |
 
-## How Saqi works
+---
 
-1. **Set up in about 5 minutes:** farm location, palms per valve (zone), palm size, space per palm and a bucket test of water flow (time to fill 1 litre).
-2. **Daily calculation:** litres per palm = 0.95 × light interception × reference evapotranspiration × space per palm, adjusted for rain, salty water and yesterday's over- or under-watering. Run time = litres ÷ measured flow.
-3. **Reminders in the worker's language** (Arabic, Urdu, Hindi, Bengali or English): when to start, then when to close.
-4. **Human error is handled:** the countdown starts when the worker taps START, not at a fixed clock time. If they don't start, Saqi nudges, then alerts the owner. If they don't stop, it repeats every 5 minutes, then alerts the owner. Extra water is subtracted from the next day.
-5. **Alerts:** strong wind, extreme heat and rain.
-6. **Owner dashboard:** litres used compared with the old routine, and how often waterings ran to plan.
+## Contents
+- [What happens on a farm day](#what-happens-on-a-farm-day)
+- [For the judges: the criteria](#for-the-judges)
+- [How the water amount is worked out](#how-the-water-amount-is-worked-out)
+- [Architecture](#architecture)
+- [What is built and tested](#what-is-built-and-tested)
+- [Run it](#run-it)
+- [Repository map](#repository-map)
+- [Team, honesty and credits](#team-honesty-and-credits)
 
-## Who benefits
+## What happens on a farm day
 
-- Farm owners: lower pumping costs and healthier palms
-- Farm workers: clear instructions in their own language
-- Al Dhafra: less groundwater drawn down, less salt build-up
+| Time | Worker (WhatsApp, his language) | Owner |
+|---|---|---|
+| Setup, once | Scans the farm's QR code → sends `JOIN CODE` → picks a language → picks 📝 text / 🔊 voice / both | Fills one web form (2 min): valves, palms, drippers, usual minutes, start times |
+| 00:05 | — | Saqi plans the day for every valve from the live forecast |
+| 05:30 | 💧 *"Open 🔵 for 257 minutes (137 L per palm)"* [▶️ START] [⏰ 15 min later] [❌ Can't today] | — |
+| 05:32 | Taps ▶️ START → *"Close at 9:49, I will remind you"* | Dashboard shows a countdown |
+| 09:49 | ⏰ *"Time is up — close 🔵 now"* [⏹️ STOP] | — |
+| If not closed | ❗ nudges at +5, +10, +15 min | ⚠️ alert at +15 min with the litres being wasted |
+| 09:50 | Taps ⏹️ STOP → *"Done: 16,512 L. You saved 14,208 L today 🌱"* | — |
+| Anytime | ⚠️ Problem → leak / blocked dripper / pump / power / salt / sick palm, plus photo or voice note | 🛠️ Alert with the photo or voice note forwarded |
+| 19:00 | — | 📊 *"Valves done 1 of 1 · water used 16,512 L · usual 30,720 L · saved 14,208 L (46%)"*, in the owner's language |
 
-## What we measure (honestly)
+Every message above is real output. See [docs/CONVERSATIONS.md](docs/CONVERSATIONS.md), generated by the real backend in the test world.
 
-- Litres used vs. the old routine, estimated from logged valve times × the flow rate measured in the bucket test (not metered)
-- Waterings completed within 5 minutes of plan
-- Farms and zones using Saqi
+Rules built into the day:
+- **Missed run:** reminder after 20 min, owner told after 45 min, *"Did you water?"* after 60 min (the worker can report minutes afterwards).
+- **Late STOP:** *"Did you close it on time?"* keeps the records honest.
+- **Rain:** no watering, and the worker is told why.
+- **Valves in sequence:** valve 2 can start automatically when valve 1 finishes.
+- **Step-down:** in week 1 Saqi never cuts more than 25 % below the farm's usual amount, and in week 2 never more than 40 %, so palms and people adjust.
+- **WhatsApp's 24-hour rule:** Saqi never sends a message WhatsApp would reject. Outside the window it sends an approved wake-up template, or tells the owner.
 
-## Limits
+## For the judges
 
-- Savings are estimates until a flow meter is added.
-- A worker must tap START and STOP; Saqi can't see the valve.
-- Reminders use Telegram in the prototype. WhatsApp needs business approval and is a next step.
-- Plant factors are defaults from the literature and need calibration with local agronomists.
-- No dust forecast yet, only wind.
+**Novelty (25).** Smart irrigation in the UAE usually means soil sensors and controllers. Saqi needs none, and it works where the decision is actually made: the worker at the valve, in his own language. Four ideas are new together:
+- **ETo + research formula + START/STOP taps** form a closed loop that measures real water use without a meter.
+- **Shade at midday as the palm-size input.** It is the light-interception (LI) value the research is built on, which a farmer can see without instruments.
+- **A bottle under one dripper** replaces a flow meter.
+- **Voice notes and colour-taped valves (🔵🔴🟢)** work for workers who read little, in Urdu, Hindi, Bengali, Arabic and English.
 
-## Sustainability
+**Proof (30).** In the repository today:
+- 35 automated tests (`npm test`) run the *real* backend against a fake WhatsApp that enforces Meta's rules (24-hour window, button and list limits, test-number allow-list, async failures) and against a fake clock that simulates whole farm days.
+- 5 browser tests check the web app on phone sizes in all 5 languages.
+- Generated conversation transcripts.
 
-Runs free on GitHub Pages, Google Sheets and Apps Script, with a free weather API. See `SUSTAINABILITY.md`.
+Field proof from a pilot farm goes in [`proof/`](proof/README.md), following [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md). **We do not claim field results we do not have.**
 
-## Tech stack
+**Impact on Al Dhafra (25).** Researchers measuring sap flow in Abu Dhabi date palms found farms applying about **three times** the water the palms used. Date palms are among the largest users of groundwater, and that groundwater is being drawn far faster than it recharges and is turning saltier. A worked example, with every assumption in [docs/RESEARCH.md](docs/RESEARCH.md):
+- A mature, pruned palm at 8 × 8 m on 5 dS/m water needs about **99 L/day in December and 279 L/day in June**: about 188 L/day across the year.
+- Against the common 275 L/day all year, that is **≈ 32 m³ saved per palm per year**, or **≈ 31,800 m³ a year for a 1,000-palm farm**.
+- The pump runs fewer hours, so less diesel or electricity is used.
+- Saqi is honest the other way too: big-crowned palms on hot days may be told to get *more*.
 
-- Web app: plain HTML, CSS and JavaScript on GitHub Pages
-- Backend: Google Apps Script, with Google Sheets as the database
-- Weather: Open-Meteo API (evapotranspiration, temperature, wind, rain)
-- Reminders: Telegram Bot API
-- Tokens are stored in Apps Script settings, never in this repo
+**Sustainability (20).**
+- Running cost is zero: Google Apps Script, Google Sheets, GitHub Pages, a Cloudflare Worker (free plan), Open-Meteo (free for non-commercial use), and WhatsApp service messages (free inside the 24-hour window).
+- The owner owns the data: one Google Sheet.
+- No hardware to break, steal or calibrate.
 
-## Repository structure
+Details: [docs/SUSTAINABILITY.md](docs/SUSTAINABILITY.md).
 
-- `index.html` farm setup, today's plan, savings dashboard
-- `backend/Code.gs` Apps Script backend
-- `SETUP.md` setup guide
-- `EXISTING_SOLUTIONS.md`, `AI_TOOLS.md`, `SUSTAINABILITY.md` required notes
-- `proof/` anonymized pilot data
-- `partnership/` proof of partnership with a local farm or entity
-- `docs/` pitch deck, demo video, screenshots
+**Partnership bonus (up to 10).** Saqi has a ready kit to approach farm owners, ICBA, EAD and ADAFSA remotely: messages in English and Arabic, a letter-of-support template and a tracker. It is in [partnership/](partnership/README.md). A partnership only counts with a letter, an email or photos from the partner, so none is claimed here until that proof is in the repository.
 
-## Roadmap
+## How the water amount is worked out
 
-- [x] Daily plan and valve timing
-- [x] Late-start and late-stop handling
-- [ ] Pilot on a Liwa farm
-- [ ] WhatsApp reminders and voice notes
-- [ ] Flow meter option for metered savings
-- [ ] Dust-storm alerts
+```
+palm water use   ETc  = 0.95 × LI × ETo × area                 (Al-Muaini et al. 2019, AWM 223)
+                 LI   = share of ground shaded at midday        (owner picks: 10 %, 20 %, 33 %, 50 %, 70 %)
+irrigation need       = ETc × (1 + 25 % safety + leaching)      (the paper recommends 1.5 × ETc)
+                 leaching = max(25 %, ECw ÷ (2 × 32))           (FAO-29 drip formula for date palm when water is very salty)
+− rain credit (only showers ≥ 2 mm, half counted)   ± half of yesterday's shortfall (max 25 %)   step-down floor in weeks 1–2
+minutes = litres per palm ÷ (drippers × litres per hour of one dripper ÷ 60)       (bottle test measures the dripper)
+```
 
-## Privacy
+Every number, its source, a worked example and the limits are in [docs/RESEARCH.md](docs/RESEARCH.md). If the forecast is unreachable, Saqi uses the last saved forecast, then a monthly average, and **says so in the message**. Owners can see the whole calculation behind each valve under *"Why this amount?"* on the dashboard.
 
-Chat IDs and farm data live in a private Google Sheet, not in this repo. Remove names and chat IDs from anything placed in `proof/`.
+## Architecture
 
-## Team
+```mermaid
+flowchart LR
+  W["👷 Worker's WhatsApp"] <--> M["Meta WhatsApp Cloud API"]
+  M -- "webhook" --> R["Cloudflare Worker relay<br/>checks Meta's signature, answers in ms"]
+  R -- "RELAY_SECRET" --> A["Google Apps Script<br/>Saqi's brain"]
+  A <--> S[("Google Sheet<br/>farms · valves · runs · problems · log")]
+  T["⏱ every-minute clock"] --> A
+  A -- "live ETo" --> O["Open-Meteo"]
+  A -- "messages, voice notes" --> M
+  P["🖥 Web app (GitHub Pages)<br/>setup · dashboard · worker page"] <--> A
+  A -. "optional" .-> G["Gemini: understands voice notes"]
+```
 
-- Amal,
-- Christy.
+Why a relay: Meta needs a webhook that echoes its verification challenge and answers fast, and only code that can read headers can check Meta's signature. Apps Script answers with a redirect and cannot read headers. The small [relay/worker.js](relay/worker.js) does both, retries once if Apps Script is busy, and drops receipts Saqi does not need.
 
-## License
+## What is built and tested
 
-MIT. Open source, as required by the Tatweer Hackathon.
+| Part | File | Highlights |
+|---|---|---|
+| Shared core | `src/shared.js` | Water model, 131 messages × 5 languages (all checked against WhatsApp limits at build time), a command reader for 5 scripts and their digits |
+| Backend | `backend/Code.gs` | WhatsApp send/receive, 24-hour window, wake-up template, owner e-mail fallback, every-minute clock (opens nothing when idle), reminders, nudges, alerts, bottle test, problems with photo/voice forwarding, pause/resume, evening report, web API, PIN + signed sessions, rate limits, formula-injection-safe Sheets |
+| Relay | `relay/worker.js` | Verification, HMAC-SHA256 signature check, fast 200, forward with retry |
+| Web app | `index.html` | Setup wizard with live estimates, dashboard (today, savings chart, people, problems, farm), worker page with timer, alarm and read-aloud in 5 languages, printable worker QR card, built-in demo. EN/AR with RTL |
+| Voice kit | `voice/`, `tools/voice.js` | 10 clips × 5 languages to record; the tool makes WhatsApp-ready OGG/Opus files and the manifest |
+| Tests | `tests/` | `npm test`: 35 tests (backend days, a randomized 3-day soak test, relay, voice). `npm run test:browser`: 5 Playwright tests, screenshots in `docs/screenshots/` |
+
+## Run it
+
+- **Just look:** open `index.html` in a browser and press *Try the demo* (example farm, today's live weather).
+- **Everything on your laptop, no accounts:** `npm run local` runs the real backend with a fake WhatsApp. Messages are printed in the terminal.
+- **Tests:** `npm test` (Node 18+). Browser tests: `npm i -D playwright && npx playwright install chromium && npm run test:browser`.
+- **For real, on WhatsApp:** follow [docs/SETUP.md](docs/SETUP.md), about 60–90 minutes the first time, all free.
+
+## Repository map
+
+```
+index.html                 the web app (built; GitHub Pages serves it)
+backend/Code.gs            paste into Apps Script (built)      backend/appsscript.json
+relay/worker.js            paste into a Cloudflare Worker      relay/wrangler.toml
+voice/                     scripts.json (what to record), manifest.json, <lang>/<clip>.ogg
+src/                       sources you edit: shared.js, backend/Code.gs, index.html, qr.js
+tools/                     build.js, voice.js, transcript.js
+tests/                     fake Google, fake WhatsApp, day simulations, relay, voice, browser tests
+docs/                      SETUP, RESEARCH, CONVERSATIONS, WHATSAPP_TEMPLATES, EXISTING_SOLUTIONS,
+                           SUSTAINABILITY, PILOT_PLAN, PRIVACY, AI_TOOLS, DEMO_SCRIPT, screenshots/
+partnership/  proof/       outreach kit and where field evidence goes
+```
+
+Edit files in `src/`, then run `npm run build`. Never edit `backend/Code.gs` or `index.html` directly.
+
+## Team, honesty and credits
+
+- **Team:** Nahyan — [role] · [Name] — [role] · [Name] — [role]
+- **AI use** is disclosed in [docs/AI_TOOLS.md](docs/AI_TOOLS.md). The Urdu, Hindi and Bengali texts were drafted with AI and must be checked by native speakers before a pilot. Better still, have farm workers record the voice clips.
+- **Weather data** by [Open-Meteo.com](https://open-meteo.com/), licensed CC BY 4.0. The free API is for non-commercial use.
+- **Research:** Al-Muaini, Green, Clothier and colleagues (EAD, ICBA, Plant & Food Research NZ). Full references are in [docs/RESEARCH.md](docs/RESEARCH.md).
+- **Licence:** MIT.
